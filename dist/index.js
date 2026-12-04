@@ -2754,7 +2754,7 @@
       }
       if (this.mod && this.mod.content) {
         return this.mod.content.call(this, v);
-      } else if (typeof v === 'object' && v && v.hasOwnProperty(v)) {
+      } else if (typeof v === 'object' && v && v.hasOwnProperty('v')) {
         return v.v;
       } else {
         return v;

@@ -135,7 +135,7 @@ form.widget.prototype = Object.create(Object.prototype) <<< do
   content: (v) ->
     if !arguments.length => v = @_value
     if @mod and @mod.content => @mod.content.call @, v
-    else if typeof(v) == \object and v and v.hasOwnProperty(v) => v.v
+    else if typeof(v) == \object and v and v.hasOwnProperty(\v) => v.v
     else v
 
   valdef: ->

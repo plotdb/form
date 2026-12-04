@@ -1,5 +1,10 @@
 # Change Logs
 
+## v0.3.3
+
+ - fix bug: default `content()` never unwraps `{v}` since it checks `v.hasOwnProperty(v)` instead of `hasOwnProperty('v')`
+
+
 ## v0.3.2
 
  - fix bug: `conditor` throws `TypeError: object null is not iterable` when a key changes more than once in the same tick
