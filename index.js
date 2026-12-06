@@ -20,6 +20,8 @@
         return v;
       } else if (v == null) {
         return '';
+      } else if (typeof v !== 'object') {
+        return v + "";
       } else if (Array.isArray(v)) {
         return list2str(v);
       } else if (v.filename) {
@@ -36,7 +38,7 @@
         return parts.join(' / ');
       } else if (v.list && Array.isArray(v.list)) {
         return list2str(v.list);
-      } else if (v.v != null) {
+      } else if ('v' in v) {
         return form.value.toString(v.v);
       } else {
         return JSON.stringify(v);
@@ -64,7 +66,7 @@
       return 0;
     },
     mergeExports: function(records){
-      var uidMap, headers, k, v, rows;
+      var uidMap, headers, k, v, rows, paths;
       uidMap = {};
       records.map(function(cols){
         return cols.map(function(col){
@@ -72,12 +74,14 @@
             return uidMap[col.uid] = {
               uid: col.uid,
               header: col.header,
-              sortKey: col.sortKey
+              path: col.path,
+              sortKey: col.sortKey,
+              placeholder: col.placeholder
             };
           }
         });
       });
-      headers = (function(){
+      headers = form.utils.dropPlaceholders((function(){
         var ref$, results$ = [];
         for (k in ref$ = uidMap) {
           v = ref$[k];
@@ -87,7 +91,9 @@
           });
         }
         return results$;
-      }()).sort(function(a, b){
+      }()), function(it){
+        return it.v;
+      }).sort(function(a, b){
         return form.utils.lexCompare(a.v.sortKey, b.v.sortKey);
       });
       rows = records.map(function(cols){
@@ -100,12 +106,55 @@
           return valMap[it.k] || '';
         });
       });
+      paths = form.utils.trimPaths(headers.map(function(it){
+        return (it.v.path || [it.v.header]).slice();
+      }));
       return {
         headers: headers.map(function(it){
           return it.v.header;
         }),
+        paths: paths,
         rows: rows
       };
+    },
+    dropPlaceholders: function(list, get){
+      var key, prefixes;
+      get == null && (get = function(it){
+        return it;
+      });
+      key = function(p){
+        return JSON.stringify(p).replace(/]$/, ',');
+      };
+      prefixes = {};
+      list.map(function(it){
+        var p, i$, to$, i, results$ = [];
+        if (p = get(it).path) {
+          for (i$ = 1, to$ = p.length; i$ < to$; ++i$) {
+            i = i$;
+            results$.push(prefixes[key(p.slice(0, i))] = true);
+          }
+          return results$;
+        }
+      });
+      return list.filter(function(it){
+        var c;
+        return !((c = get(it)).placeholder && c.path && prefixes[key(c.path)]);
+      });
+    },
+    trimPaths: function(paths){
+      if (!paths.length) {
+        return paths;
+      }
+      while (paths.every(fn$)) {
+        paths = paths.map(fn1$);
+      }
+      return paths;
+      function fn$(p){
+        return p.length > 1 && p[0] === paths[0][0];
+      }
+      function fn1$(it){
+        return it.slice(1);
+      }
     }
   };
   form.condctrl = function(opt){
@@ -1415,6 +1464,7 @@
         return it.exportable();
       });
     },
+    exportVersion: 2,
     settle: function(){
       var k, v;
       return Promise.all((function(){
@@ -2599,7 +2649,7 @@
       ret.term = (this._meta.term || []).map(function(it){
         return it.serialize();
       });
-      for (i$ = 0, len$ = (ref1$ = ['condition', 'tag']).length; i$ < len$; ++i$) {
+      for (i$ = 0, len$ = (ref1$ = ['condition', 'tag', 'export']).length; i$ < len$; ++i$) {
         k = ref1$[i$];
         if (this._meta[k] != null) {
           ret[k] = JSON.parse(JSON.stringify(this._meta[k]));
@@ -2619,7 +2669,7 @@
       ref$.readonly = v.readonly;
       ref$.defaultValue = v.defaultValue;
       this._meta.config = JSON.parse(JSON.stringify(v.config || {}));
-      for (i$ = 0, len$ = (ref$ = ['condition', 'tag']).length; i$ < len$; ++i$) {
+      for (i$ = 0, len$ = (ref$ = ['condition', 'tag', 'export']).length; i$ < len$; ++i$) {
         k = ref$[i$];
         this._meta[k] = v[k] != null ? JSON.parse(JSON.stringify(v[k])) : undefined;
       }
@@ -2754,7 +2804,7 @@
       }
       if (this.mod && this.mod.content) {
         return this.mod.content.call(this, v);
-      } else if (typeof v === 'object' && v && v.hasOwnProperty(v)) {
+      } else if (typeof v === 'object' && v && v.hasOwnProperty('v')) {
         return v.v;
       } else {
         return v;
@@ -2914,18 +2964,41 @@
       }
     },
     'export': function(){
-      var variant, header;
-      if (this.mod && this.mod['export']) {
-        return this.mod['export'].apply(this);
-      }
+      var ex, variant, label, group, head, cols;
+      ex = this._meta['export'] || {};
       variant = (this._meta.config || {}).variant;
-      header = (this._meta.title || "") + (variant ? "(" + variant + ")" : "");
-      return [{
-        uid: "",
-        header: header,
-        sortKey: [],
-        value: form.value.toString(this.value())
-      }];
+      label = ex.header || (this._meta.title || "") + (variant ? "(" + variant + ")" : "");
+      group = (Array.isArray(ex.group)
+        ? ex.group
+        : [ex.group]).filter(function(it){
+        return it;
+      });
+      head = group.concat(label
+        ? [label]
+        : []);
+      cols = this.mod && this.mod['export']
+        ? this.mod['export'].apply(this) || []
+        : [{
+          uid: "",
+          path: [],
+          sortKey: [],
+          value: form.value.toString(this.value())
+        }];
+      return cols.map(function(col){
+        if (typeof col.value !== 'string') {
+          col.value = form.value.toString(col.value);
+        }
+        col.path = col.path
+          ? head.concat(col.path)
+          : group.concat([col.header || '']);
+        if (!col.path.length) {
+          col.path = [''];
+        }
+        col.header = col.path.filter(function(it){
+          return it;
+        }).join(' / ');
+        return col;
+      });
     },
     exportable: function(){
       var ms;
