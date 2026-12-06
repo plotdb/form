@@ -232,10 +232,15 @@ form.widget.prototype = Object.create(Object.prototype) <<< do
   # `mod.export` of older widgets returns `header` only, which already includes their title.
   export: ->
     ex = @_meta.export or {}
+    # titles may be i18n objects ( e.g., `{lngctx}` from composer ), converted by the widget's hitf if any.
+    text = (v) ~>
+      if !v or typeof(v) != \object => return v or ''
+      h = @mod and @mod.hitf
+      (if h and h.totext => h.totext(v) else '') or ''
     # fields in different variants ( e.g., languages ) may share the same title.
     variant = (@_meta.config or {}).variant
-    label = ex.header or ((@_meta.title or "") + (if variant => "(#variant)" else ""))
-    group = (if Array.isArray(ex.group) => ex.group else [ex.group]).filter -> it
+    label = text(ex.header) or (text(@_meta.title) + (if variant => "(#variant)" else ""))
+    group = (if Array.isArray(ex.group) => ex.group else [ex.group]).map(text).filter -> it
     # untitled levels ( e.g., the root nest ) are skipped.
     head = group ++ (if label => [label] else [])
     cols = if @mod and @mod.export => (@mod.export.apply(@) or [])
