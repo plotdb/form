@@ -31,6 +31,7 @@
     "@plotdb/datadom": "^0.2.0",
     "@plotdb/datahub": "^0.6.0",
     "@plotdb/json0": "^0.0.5",
+    "@plotdb/quill": "^1.0.0",
     "@plotdb/semver": "^0.0.3",
     "@zbryikt/deploy": "^0.0.4",
     "@zbryikt/template": "^2.5.0",
@@ -50,8 +51,7 @@
     "marked": "^15.0.12",
     "moment": "^2.30.1",
     "moment-timezone": "^0.6.2",
-    "@plotdb/quill": "^1.0.0",
-    "stylus": "^0.55.0",
+    "stylus": "^0.64.0",
     "uglify-js": "^3.13.1",
     "uglifycss": "^0.0.29",
     "zmgr": "^2.2.3"
