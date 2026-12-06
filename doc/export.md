@@ -11,16 +11,18 @@ The canonical intermediate export format. Each record (e.g. a submitted form) is
 
 ```
 [
-  { uid, header, sort-key, value }
+  { uid, header, path, sort-key, value, placeholder }
   ...
 ]
 ```
 
 Fields:
 - `uid` - stable string identifier for this column, constructed from widget paths and entry indices. e.g. `"member|1|name"`. Used as the merge key across records.
-- `header` - human-readable column title. e.g. `"成員(1) / 姓名"`
+- `header` - human-readable column title, joined from `path`. e.g. `"成員 / 第 1 筆 / 姓名"`. kept for single row headers.
+- `path` - column title by levels, for multi-level headers. e.g. `["成員", "第 1 筆", "姓名"]`. ( since 0.4.0, see `manager.exportVersion` )
 - `sort-key` - array of numbers for stable lexicographic ordering across nested levels. e.g. `[2, 0, 0]`
 - `value` - cell content as string, converted from GWV via `form.value.toString`
+- `placeholder` - optional. `true` for the empty column a list widget exports when it has no entry, so the group still shows up. dropped when merging if any record has columns under its path.
 
 
 ### Sort Key
@@ -48,8 +50,25 @@ Rank, instead of absolute DOM index, is used so that sort keys depend only on fo
 manager.value(data)              → load a record
 manager.settle()                 → wait until widgets are ready ( e.g., nest entries are created )
 manager.export()                 → flat column array (one record)
-form.utils.merge-exports([...])  → { headers, rows } (spreadsheet-ready)
+form.utils.merge-exports([...])  → { headers, paths, rows } (spreadsheet-ready)
 ```
+
+`paths` can be turned into header rows with merged cells by `csv4xls.headerFromPaths` ( csv4xls >= 0.7.0 ).
+
+
+### Path
+
+`path` is built bottom-up. a widget returns levels inside itself only, and its own title is prepended by `widget.export`:
+
+```
+姓名 ( in an entry of nest 成員 )  mod.export → path []        widget.export → ["姓名"]
+成員 ( nest, list mode )          mod.export → ["第 2 筆", "姓名"]  widget.export → ["成員", "第 2 筆", "姓名"]
+```
+
+- untitled widgets ( e.g., the root nest ) add no level.
+- `meta.export` of a widget changes its level in exports only:
+  - `header`: title used instead of `meta.title`.
+  - `group`: string or array, levels prepended above it. e.g. two `姓名` widgets in a flat form, with `group: "主持人"` and `group: "聯絡人"` respectively.
 
 
 ## API
@@ -66,6 +85,7 @@ Handles all standard GWV shapes:
 - `{ list, other }` → join list items and `other.text` if enabled
 - `{ list }` → join list items recursively
 - `{ v }` → recurse on `v`
+- numbers, booleans → `"#v"`
 - anything else → `JSON.stringify`
 
 The `form.value` namespace is the intended scope for GWV-related utilities, providing a natural extension point for future operations (e.g. `form.value.toHTML`, `form.value.compare`).
@@ -82,6 +102,11 @@ Behaviour:
 - Returns columns sorted by `sort-key`
 
 
+### `manager.exportVersion`
+
+`2` since 0.4.0: columns come with `path`. absent in older versions; callers ( e.g., a host page loading custom forms ) can check it, or check `path` of every column, before using multi-level headers.
+
+
 ### `widget.export()`
 
 Returns a flat column array for this widget's contribution to the export.
@@ -90,14 +115,20 @@ Default implementation (fallback for widgets that do not define `mod.export`):
 - Returns a single column using `form.value.toString(widget.value())` as the cell value
 - `uid` is `""` (the manager prepends the widget's own path)
 - `sort-key` is `[]` (the manager prepends the DOM index)
-- `header` is `widget._meta.title`, followed by `(variant)` if `widget._meta.config.variant` is set
+- `path` is `[]`, so the label below is the only level
+
+For all widgets, columns from `mod.export` are then post-processed:
+- label ( `meta.export.header`, or `widget._meta.title` followed by `(variant)` if `widget._meta.config.variant` is set ) and `meta.export.group` are prepended to `path`
+- columns without `path` ( from widgets written before 0.4.0 ) use `[header]`, with `meta.export.group` prepended
+- non-string `value` is converted by `form.value.toString`
+- `header` is rebuilt from `path`, joined with ` / `
 
 Widgets with child managers (e.g. `@makeform/nest`) **must** implement `mod.export` to expand their sub-fields. Without it, the entire nested GWV is collapsed into a single cell and sub-field ordering is lost.
 
 Custom `mod.export` is responsible for:
 - Calling child managers' `export()` for each entry
 - Prepending entry index to `sort-key` (list mode)
-- Constructing `uid` and `header` for each sub-column
+- Constructing `uid` and relative `path` for each sub-column
 
 
 ### `form.utils.merge-exports(records)`
@@ -106,15 +137,16 @@ Merges an array of flat column arrays (one per record) into a spreadsheet-ready 
 
 ```
 form.utils.merge-exports(records)
-→ { headers: [string], rows: [[string]] }
+→ { headers: [string], paths: [[string]], rows: [[string]] }
 ```
 
 - `headers` - ordered list of column header strings (union of all records' columns, sorted by sort-key)
+- `paths` - `path` of each column, aligned to `headers`. leading levels shared by all columns are trimmed ( `form.utils.trim-paths` )
 - `rows` - one array per record; values aligned to `headers`; missing columns filled with `''`
 
 Steps:
 1. Collect all unique `uid`s across all records
-2. Sort by the first-seen `sort-key` for each `uid`
+2. Drop placeholder columns covered by other columns ( `form.utils.drop-placeholders` ), then sort by the first-seen `sort-key` for each `uid`
 3. For each record, map values by `uid`; fill `''` for absent columns
 
 
@@ -127,11 +159,12 @@ mod.export = ->
   # return flat column array
   # sort-key and uid here are relative (internal only)
   # the parent manager will prepend its own dom-idx and path key
+  # path is relative: the widget title is prepended by widget.export.
   [{
     uid: "my-sub-field"
-    header: "My Sub Field"
+    path: ["My Sub Field"]
     sort-key: [0]
-    value: form.value.toString @value!
+    value: @value!.sub   # GWV or string; converted by widget.export
   }]
 ```
 
@@ -144,7 +177,9 @@ mod.export = ->
     mgr.export!.map (col) ->
       col.sort-key = [i] ++ col.sort-key
       col.uid      = "#{i + 1}|#{col.uid}"
-      col.header   = "(#{i + 1}) / #{col.header}"
+      col.path     = ["第 #{i + 1} 筆"] ++ (col.path or [col.header or ''])
     cols ++= that
+  # no entry: an empty placeholder column, so the group still shows up.
+  if !cols.length => cols = [{uid: "", path: [], sort-key: [], value: '', placeholder: true}]
   cols
 ```

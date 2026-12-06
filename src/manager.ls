@@ -281,6 +281,9 @@ form.manager.prototype = Object.create(Object.prototype) <<< do
 
   exportable: -> [v for k,v of @_ws.w].every -> it.exportable!
 
+  # 2: columns come with `path` for multi-level headers. absent in older versions.
+  export-version: 2
+
   # wait until widgets finish applying values set previously, e.g., nest entries being created.
   settle: -> Promise.all [v.settle! for k,v of @_ws.w]
 

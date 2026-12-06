@@ -45,12 +45,13 @@ form.widget.prototype = Object.create(Object.prototype) <<< do
     ret.config = JSON.parse(JSON.stringify(@_meta.config or {}))
     ret.term = (@_meta.term or []).map -> it.serialize!
     # kept for whoever evaluates conditions ( e.g., @makeform/nest condctrl reads `meta.condition` / `meta.tag` )
-    for k in <[condition tag]> => if @_meta[k]? => ret[k] = JSON.parse(JSON.stringify(@_meta[k]))
+    # `export`: `{header, group}`, header / grouping used only in exported sheets ( see doc/export.md ).
+    for k in <[condition tag export]> => if @_meta[k]? => ret[k] = JSON.parse(JSON.stringify(@_meta[k]))
     ret
   deserialize: (v, o = {}) ->
     @_meta <<< v{key, title, desc, is-required, disabled, readonly, default-value}
     @_meta.config = JSON.parse(JSON.stringify(v.config or {}))
-    for k in <[condition tag]> => @_meta[k] = if v[k]? => JSON.parse(JSON.stringify(v[k])) else undefined
+    for k in <[condition tag export]> => @_meta[k] = if v[k]? => JSON.parse(JSON.stringify(v[k])) else undefined
     @_meta.term = (v.term or []).map (t) ~>
       new form.term({} <<< t <<< (if @_opsets[t.opset or ''] => {opset: that} else {}))
     dig = JSON.stringify(v)
@@ -227,12 +228,25 @@ form.widget.prototype = Object.create(Object.prototype) <<< do
   resolve: (path) -> if @mod and @mod.resolve => @mod.resolve.apply(@, [path]) else []
   paths: (path) -> if @mod and @mod.paths => @mod.paths.apply(@, [path]) else []
 
+  # `path` from `mod.export` is relative; group and label of this widget are prepended here.
+  # `mod.export` of older widgets returns `header` only, which already includes their title.
   export: ->
-    if @mod and @mod.export => return @mod.export.apply @
+    ex = @_meta.export or {}
     # fields in different variants ( e.g., languages ) may share the same title.
     variant = (@_meta.config or {}).variant
-    header = (@_meta.title or "") + (if variant => "(#variant)" else "")
-    [{uid: "", header, sort-key: [], value: form.value.toString(@value!)}]
+    label = ex.header or ((@_meta.title or "") + (if variant => "(#variant)" else ""))
+    group = (if Array.isArray(ex.group) => ex.group else [ex.group]).filter -> it
+    # untitled levels ( e.g., the root nest ) are skipped.
+    head = group ++ (if label => [label] else [])
+    cols = if @mod and @mod.export => (@mod.export.apply(@) or [])
+    else [{uid: "", path: [], sort-key: [], value: form.value.toString(@value!)}]
+    cols.map (col) ->
+      # `mod.export` may return raw values ( GWV ); convert them here so widgets don't have to.
+      if typeof(col.value) != \string => col.value = form.value.toString col.value
+      col.path = if col.path => head ++ col.path else group ++ [col.header or '']
+      if !col.path.length => col.path = ['']
+      col.header = col.path.filter(-> it).join ' / '
+      col
 
   # widgets with sub managers must implement `mod.export` to expand them,
   # and so are their sub managers. sub managers may come from an older form without `exportable`.

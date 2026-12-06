@@ -1,5 +1,19 @@
 # Change Logs
 
+## v0.4.0
+
+ - features:
+   - export: columns come with `path` for multi-level headers; `merge-exports` returns `paths`.
+     `mod.export` returns relative paths, and `widget.export` prepends the widget title.
+   - `meta.export {header, group}`: header / grouping used in exports only. kept by `serialize` / `deserialize`.
+   - export: `placeholder` columns for list widgets without entries; `form.utils.drop-placeholders`, `form.utils.trim-paths`.
+   - `manager.exportVersion` ( `2` ) for callers to detect the new export.
+   - `widget.export` converts non-string values from `mod.export` by `form.value.toString`.
+ - bug fix:
+   - `form.value.toString` throws on numbers / booleans ( `in` on non-object ), which fails the whole export.
+ - doc: `doc/export.md` updated.
+
+
 ## v0.3.3
 
  - fix bug: default `content()` never unwraps `{v}` since it checks `v.hasOwnProperty(v)` instead of `hasOwnProperty('v')`
