@@ -2964,13 +2964,21 @@
       }
     },
     'export': function(){
-      var ex, variant, label, group, head, cols;
+      var ex, text, variant, label, group, head, cols, this$ = this;
       ex = this._meta['export'] || {};
+      text = function(v){
+        var h;
+        if (!v || typeof v !== 'object') {
+          return v || '';
+        }
+        h = this$.mod && this$.mod.hitf;
+        return (h && h.totext ? h.totext(v) : '') || '';
+      };
       variant = (this._meta.config || {}).variant;
-      label = ex.header || (this._meta.title || "") + (variant ? "(" + variant + ")" : "");
+      label = text(ex.header) || text(this._meta.title) + (variant ? "(" + variant + ")" : "");
       group = (Array.isArray(ex.group)
         ? ex.group
-        : [ex.group]).filter(function(it){
+        : [ex.group]).map(text).filter(function(it){
         return it;
       });
       head = group.concat(label

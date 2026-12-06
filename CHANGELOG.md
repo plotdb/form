@@ -1,5 +1,10 @@
 # Change Logs
 
+## v0.4.1
+
+ - fix bug: `widget.export` shows `[object Object]` in headers when the title ( or `meta.export.header` / `group` ) is an i18n object ( e.g., `{lngctx}` from composer ). converted by the widget's `hitf.totext` now
+
+
 ## v0.4.0
 
  - features:
